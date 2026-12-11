@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+*.egg-info/
+dist/
+build/
+.env
+/tmp/
+node_modules/
+bench/data/embed_cache/
+bench/data/*_index_bundle.json

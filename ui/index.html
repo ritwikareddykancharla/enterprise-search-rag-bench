@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise Search Across Slack, Email, Jira, Confluence &amp; Drive — Hybrid RAG &amp; Evals</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#">
+        <span class="brand-badge">ERAG-BENCH</span>
+        <span>Enterprise Search RAG</span>
+      </a>
+      <div class="nav-links">
+        <a class="btn btn-accent" href="#workbench">Try Live Search</a>
+        <a class="btn btn-secondary" href="https://github.com/ritwikareddykancharla/enterprise-search-rag-bench" target="_blank" rel="noopener">GitHub Repo</a>
+        <button type="button" class="btn btn-secondary" id="theme-toggle">Dark Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="sticky-toc" aria-label="Page sections">
+    <div class="container sticky-toc-inner">
+      <span class="toc-label">Guide</span>
+      <a class="toc-chip" href="#problem">§01 Why Vector Search Fails</a>
+      <a class="toc-chip" href="#architecture">§02 How Hybrid Search Works</a>
+      <a class="toc-chip" href="#workbench">§03 Live Search Workbench</a>
+      <a class="toc-chip" href="#benchmark">§04 60-Question Benchmark</a>
+      <a class="toc-chip" href="#tradeoffs">§05 Trade-Offs &amp; Limits</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div id="load-error" class="error-banner" role="alert"></div>
+
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-top-row">
+        <span class="eyebrow">EnterpriseRAG-Bench · Slack · Email · Jira · Confluence · Drive</span>
+        <span class="runtime-pill" id="runtime-pill">
+          <span class="pulse-dot"></span>
+          <span>Live AWS Bedrock · 260 Docs · 60 Labeled Questions</span>
+        </span>
+      </div>
+
+      <h1>Enterprise Search Across Slack, Email, Jira, Confluence &amp; Drive</h1>
+
+      <p class="hero-lead">
+        Company knowledge never sits in one clean wiki. A single launch decision starts in a Slack thread, gets refined over Email, breaks in a Jira ticket, and lands in a Google Drive checklist.
+      </p>
+      <p class="hero-lead" style="margin-top:-0.55rem;">
+        Standard vector search strips away that structure and slices messages mid-sentence. This system keeps each tool's metadata intact, fuses keyword and semantic search, reranks the top passages, and verifies every inline citation before returning an answer.
+      </p>
+
+      <div class="hero-actions">
+        <a class="btn btn-accent" href="#workbench">Search the Live Index</a>
+        <a class="btn btn-slate" href="#architecture">Step Through the Pipeline</a>
+        <a class="btn btn-secondary" href="#benchmark">Inspect 60-Question Results</a>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="card kpi-card" style="border-top-color:var(--accent);">
+          <div class="kpi-val" id="kpi-fact">71.4% → 76.2%</div>
+          <div class="kpi-label">Answer Factuality</div>
+          <div class="kpi-sub" id="kpi-fact-sub">+12.3 pp on Drive · +10.5 pp on Multi-Source</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--pass);">
+          <div class="kpi-val" id="kpi-faith">92.8% → 97.5%</div>
+          <div class="kpi-label">Answer Faithfulness</div>
+          <div class="kpi-sub" id="kpi-faith-sub">Faithfulness gap cut from 7.2 to 2.5 pts</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--amber);">
+          <div class="kpi-val" id="kpi-cite">85.3% Grounded</div>
+          <div class="kpi-label">Citation Grounding</div>
+          <div class="kpi-sub" id="kpi-cite-sub">100% valid doc IDs · baseline does not cite</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--violet);">
+          <div class="kpi-val" id="kpi-rrf">97.5% → 98.3%</div>
+          <div class="kpi-label">RRF Recall@5 (Same Chunker)</div>
+          <div class="kpi-sub" id="kpi-rrf-sub">Precision@5: 90.3% → 95.6% · MRR@5: 95.8%</div>
+        </div>
+      </div>
+
+      <div class="pipeline-bar" aria-label="Enterprise search pipeline stages">
+        <div class="pipe-step"><span class="pipe-num">01</span>Source-Aware Chunks</div>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <div class="pipe-step"><span class="pipe-num">02</span>Titan V2 + BM25</div>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <div class="pipe-step"><span class="pipe-num">03</span>RRF Fusion (k=60)</div>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <div class="pipe-step"><span class="pipe-num">04</span>Cross-Encoder Rerank</div>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <div class="pipe-step"><span class="pipe-num">05</span>Cited Answer + Check</div>
+      </div>
+    </section>
+
+    <!-- §01 WHY VECTOR SEARCH FAILS -->
+    <section class="section" id="problem">
+      <div class="section-kicker">§01 · A Real Query</div>
+      <h2>Why Basic Vector Search Fails on Company Data</h2>
+      <p class="section-intro">
+        Before tuning embeddings or prompts, look at what happens when fixed-512 vector search answers a real question from EnterpriseRAG-Bench.
+      </p>
+
+      <div class="story-callout">
+        <span class="tag src-drive">Real Query · qst_0008 · Google Drive</span>
+        <p class="story-question">
+          “In the internal shiproom runner notes, what is the target time-to-recover threshold for a verified rollback in staging?”
+        </p>
+        <div class="compare-pair">
+          <div class="compare-side bad">
+            <span class="tag tag-fail">Baseline: Fixed-512 + Vector Only</span>
+            <h3>Returns an unrelated customer escalation</h3>
+            <p>
+              Fixed-512 chunking drops the Drive document title. Dense search latches onto the word “rollback” and pulls an unrelated Cascade Financial escalation instead of the shiproom notes.
+            </p>
+            <p style="margin-top:0.55rem;" class="mono" id="story-base-stat">
+              Recall@5: 0.00 · Factuality: 0.00 · “No threshold mentioned.”
+            </p>
+          </div>
+          <div class="compare-side good">
+            <span class="tag tag-pass">Production: Source-Aware Hybrid + Rerank</span>
+            <h3>Finds the checklist and cites the exact threshold</h3>
+            <p>
+              Every Drive chunk carries its document header. BM25 matches “shiproom runner” while Titan V2 matches “time-to-recover,” and the model returns <strong>less than 10 minutes</strong> with a verified citation.
+            </p>
+            <p style="margin-top:0.55rem;" class="mono" id="story-prod-stat">
+              Recall@5: 1.00 · Factuality: 1.00 · [dsid_5fc2dba9f6ac4af2b49b4f546a4298d0]
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="problem-card" style="border-top-color:var(--fail);">
+          <div>
+            <span class="tag tag-fail">Failure Mode 1</span>
+            <h3>Fixed Windows Cut Answers Mid-Word</h3>
+            <p>
+              In Slack query <code>qst_0451</code>, fixed-512 slices Ava Chen's message right through “model version.” The baseline answers that memes should be tagged with <em>“mode”</em> because the text broke mid-token.
+            </p>
+          </div>
+          <div class="problem-stat">qst_0451 Factuality: 0.50 → 1.00 with turn-aware Slack chunking</div>
+        </div>
+
+        <div class="problem-card" style="border-top-color:var(--amber);">
+          <div>
+            <span class="tag tag-amber">Failure Mode 2</span>
+            <h3>Dense Embeddings Blur Internal Jargon</h3>
+            <p>
+              Company data is packed with ticket keys, metric names, and codenames like <code>RED-204</code> or <code>EdgePath</code>. Pure cosine similarity treats nearby acronyms as synonyms unless paired with lexical BM25.
+            </p>
+          </div>
+          <div class="problem-stat">Recall@1: 76.7% (Vector) → 82.5% (Hybrid RRF)</div>
+        </div>
+
+        <div class="problem-card" style="border-top-color:var(--accent);">
+          <div>
+            <span class="tag tag-accent">Failure Mode 3</span>
+            <h3>Unverified Answers Hide Hallucinations</h3>
+            <p>
+              Free-form RAG answers look confident even when they stitch together two unrelated incidents. Requiring inline <code>[dsid_...]</code> tags and checking every ID makes unsupported claims immediately visible.
+            </p>
+          </div>
+          <div class="problem-stat">Faithfulness: 92.8% → 97.5% · Valid Citations: 100%</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- §02 HOW HYBRID SEARCH WORKS -->
+    <section class="section" id="architecture">
+      <div class="section-kicker">§02 · Under the Hood</div>
+      <h2>How Multi-Source Hybrid Search Works</h2>
+      <p class="section-intro">
+        Step through one query from raw enterprise documents to a verified cited answer. Each step highlights the active stage on the flow diagram alongside the exact code that runs it.
+      </p>
+
+      <div class="arch-toolbar">
+        <div class="tab-group" role="tablist" aria-label="Architecture view switcher">
+          <button type="button" class="tab-btn active" id="tab-flow" role="tab" aria-selected="true" aria-controls="panel-flow">Interactive Search Flow</button>
+          <button type="button" class="tab-btn" id="tab-excal" role="tab" aria-selected="false" aria-controls="panel-excal">Excalidraw System Diagram</button>
+        </div>
+        <div id="excal-zoom-controls" style="display:none;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn btn-secondary" id="btn-zoom-out">Zoom Out</button>
+          <button type="button" class="btn btn-secondary mono" id="zoom-pct" title="Reset zoom to 100%">100%</button>
+          <button type="button" class="btn btn-secondary" id="btn-zoom-in">Zoom In</button>
+          <a class="btn btn-accent" href="./architecture.excalidraw" download="enterprise-search-rag-architecture.excalidraw">Download .excalidraw</a>
+        </div>
+      </div>
+
+      <!-- TAB 1: ANIMATED SVG + SYNCHRONIZED WALKTHROUGH -->
+      <div id="panel-flow" role="tabpanel" aria-labelledby="tab-flow">
+        <div class="sim-controls-bar">
+          <div class="mono" style="font-size:0.72rem;font-weight:700;color:var(--ink-muted);" id="sim-stage-label">
+            STAGE 1 OF 5 · SOURCE-AWARE INGESTION
+          </div>
+          <div class="sim-play-group">
+            <button type="button" class="btn btn-secondary" id="sim-prev-btn">← Prev</button>
+            <button type="button" class="btn btn-accent" id="sim-play-btn">Play</button>
+            <button type="button" class="btn btn-secondary" id="sim-next-btn">Next →</button>
+            <button type="button" class="btn btn-secondary" id="sim-reset-btn">Reset</button>
+          </div>
+        </div>
+
+        <div class="arch-viewport" style="padding:0.85rem;">
+          <svg id="search-flow-svg" viewBox="0 0 1120 390" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Animated multi-source enterprise search pipeline diagram">
+            <defs>
+              <pattern id="erag-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1" fill="rgba(15,23,42,0.10)" />
+              </pattern>
+              <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+              </marker>
+              <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E" />
+              </marker>
+            </defs>
+
+            <rect x="0" y="0" width="1120" height="390" fill="#FFFDF7" />
+            <rect x="0" y="0" width="1120" height="390" fill="url(#erag-grid)" />
+
+            <!-- Top Query Strip -->
+            <rect x="20" y="14" width="1080" height="34" fill="#F1EDE4" stroke="#0F172A" stroke-width="2" />
+            <text id="svg-query-banner" x="34" y="35" font-family="Martian Mono, monospace" font-size="11" font-weight="700" fill="#0F172A">QUERY: "In the internal shiproom runner notes, what is the target time-to-recover threshold for a staging rollback?"</text>
+
+            <!-- NODE 1: 5 Sources + Chunker -->
+            <g id="node-ingest">
+              <rect id="box-ingest" class="svg-node-box" x="22" y="74" width="194" height="288" fill="#FFFFFF" stroke="#0F766E" stroke-width="3" />
+              <rect x="22" y="74" width="194" height="28" fill="#0F766E" />
+              <text x="34" y="92" font-family="Martian Mono, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">01 · SOURCE CHUNKS</text>
+
+              <rect x="34" y="114" width="170" height="36" fill="#DBEAFE" stroke="#0F172A" stroke-width="1.5" />
+              <text x="44" y="130" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#1D4ED8">SLACK · 52 docs</text>
+              <text x="44" y="144" font-family="Schibsted Grotesk, sans-serif" font-size="10" fill="#0F172A">#channel + speaker turns</text>
+
+              <rect x="34" y="158" width="170" height="36" fill="#FEF3C7" stroke="#0F172A" stroke-width="1.5" />
+              <text x="44" y="174" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#B45309">EMAIL · 52 docs</text>
+              <text x="44" y="188" font-family="Schibsted Grotesk, sans-serif" font-size="10" fill="#0F172A">From / To / Subject / Date</text>
+
+              <rect x="34" y="202" width="170" height="36" fill="#FEE2E2" stroke="#0F172A" stroke-width="1.5" />
+              <text x="44" y="218" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#DC2626">JIRA · 52 docs</text>
+              <text x="44" y="232" font-family="Schibsted Grotesk, sans-serif" font-size="10" fill="#0F172A">Key · Status · Resolution</text>
+
+              <rect x="34" y="246" width="170" height="36" fill="#CCFBF1" stroke="#0F172A" stroke-width="1.5" />
+              <text x="44" y="262" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#0F766E">CONFLUENCE · 52</text>
+              <text x="44" y="276" font-family="Schibsted Grotesk, sans-serif" font-size="10" fill="#0F172A">Page Title &gt; Section</text>
+
+              <rect x="34" y="290" width="170" height="36" fill="#F3E8FF" stroke="#0F172A" stroke-width="1.5" />
+              <text x="44" y="306" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#6D28D9">DRIVE · 52 docs</text>
+              <text x="44" y="320" font-family="Schibsted Grotesk, sans-serif" font-size="10" fill="#0F172A">Doc Title + Owner + Notes</text>
+
+              <text x="119" y="350" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#475569">2,476 metadata chunks</text>
+            </g>
+
+            <!-- Arrow 1 -> 2 -->
+            <path id="flow-1-2a" class="svg-flow-path" d="M 216 146 L 264 146" fill="none" stroke="#0F172A" stroke-width="2.5" marker-end="url(#arr-ink)" />
+            <path id="flow-1-2b" class="svg-flow-path" d="M 216 286 L 264 286" fill="none" stroke="#0F172A" stroke-width="2.5" marker-end="url(#arr-ink)" />
+
+            <!-- NODE 2: Dense + BM25 Dual Retrievers -->
+            <g id="node-hybrid">
+              <rect id="box-dense" class="svg-node-box" x="268" y="74" width="212" height="132" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.5" />
+              <rect x="268" y="74" width="212" height="28" fill="#1E293B" />
+              <text x="280" y="92" font-family="Martian Mono, monospace" font-size="10.2" font-weight="700" fill="#FFFFFF">02A · TITAN EMBED V2</text>
+              <text x="280" y="122" font-family="Schibsted Grotesk, sans-serif" font-size="12" font-weight="700" fill="#0F172A">Dense Semantic Search</text>
+              <text x="280" y="142" font-family="Martian Mono, monospace" font-size="9.5" fill="#475569">512-dim, L2-normalized</text>
+              <text x="280" y="160" font-family="Martian Mono, monospace" font-size="9.5" fill="#475569">Matches paraphrases &amp;</text>
+              <text x="280" y="176" font-family="Martian Mono, monospace" font-size="9.5" fill="#475569">"time-to-recover" intent</text>
+              <text x="280" y="196" font-family="Martian Mono, monospace" font-size="9.2" font-weight="700" fill="#0F766E">Top-60 semantic hits</text>
+
+              <rect id="box-bm25" class="svg-node-box" x="268" y="226" width="212" height="136" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.5" />
+              <rect x="268" y="226" width="212" height="28" fill="#D97706" />
+              <text x="280" y="244" font-family="Martian Mono, monospace" font-size="10.2" font-weight="700" fill="#0F172A">02B · OKAPI BM25</text>
+              <text x="280" y="274" font-family="Schibsted Grotesk, sans-serif" font-size="12" font-weight="700" fill="#0F172A">Sparse Lexical Search</text>
+              <text x="280" y="294" font-family="Martian Mono, monospace" font-size="9.5" fill="#475569">k1=1.5 · b=0.75 · 4.4 ms</text>
+              <text x="280" y="312" font-family="Martian Mono, monospace" font-size="9.5" fill="#475569">Matches exact terms:</text>
+              <text x="280" y="328" font-family="Martian Mono, monospace" font-size="9.5" fill="#475569">"shiproom runner", IDs</text>
+              <text x="280" y="348" font-family="Martian Mono, monospace" font-size="9.2" font-weight="700" fill="#B45309">Top-60 lexical hits</text>
+            </g>
+
+            <!-- Arrow 2 -> 3 -->
+            <path id="flow-2-3a" class="svg-flow-path" d="M 480 140 L 508 140 L 508 200 L 530 200" fill="none" stroke="#0F172A" stroke-width="2.5" marker-end="url(#arr-ink)" />
+            <path id="flow-2-3b" class="svg-flow-path" d="M 480 294 L 508 294 L 508 232 L 530 232" fill="none" stroke="#0F172A" stroke-width="2.5" marker-end="url(#arr-ink)" />
+
+            <!-- NODE 3: RRF Fusion -->
+            <g id="node-rrf">
+              <rect id="box-rrf" class="svg-node-box" x="534" y="132" width="166" height="172" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.5" />
+              <rect x="534" y="132" width="166" height="28" fill="#6D28D9" />
+              <text x="545" y="150" font-family="Martian Mono, monospace" font-size="10.2" font-weight="700" fill="#FFFFFF">03 · RRF (k=60)</text>
+              <text x="545" y="182" font-family="Schibsted Grotesk, sans-serif" font-size="12" font-weight="700" fill="#0F172A">Rank Fusion</text>
+              <text x="545" y="204" font-family="Martian Mono, monospace" font-size="9.4" fill="#475569">1/(60+r_dense)</text>
+              <text x="545" y="220" font-family="Martian Mono, monospace" font-size="9.4" fill="#475569">+ 1/(60+r_bm25)</text>
+              <rect x="545" y="236" width="144" height="24" fill="#F3E8FF" stroke="#0F172A" stroke-width="1" />
+              <text x="617" y="252" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9" font-weight="700" fill="#6D28D9">Recall@5: 98.3%</text>
+              <text x="545" y="286" font-family="Martian Mono, monospace" font-size="9.2" fill="#0F172A">Outputs top-15</text>
+            </g>
+
+            <!-- Arrow 3 -> 4 -->
+            <path id="flow-3-4" class="svg-flow-path" d="M 700 218 L 742 218" fill="none" stroke="#0F172A" stroke-width="2.5" marker-end="url(#arr-ink)" />
+
+            <!-- NODE 4: Cross-Encoder Rerank -->
+            <g id="node-rerank">
+              <rect id="box-rerank" class="svg-node-box" x="746" y="132" width="166" height="172" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.5" />
+              <rect x="746" y="132" width="166" height="28" fill="#0F766E" />
+              <text x="757" y="150" font-family="Martian Mono, monospace" font-size="10.2" font-weight="700" fill="#FFFFFF">04 · RERANKER</text>
+              <text x="757" y="182" font-family="Schibsted Grotesk, sans-serif" font-size="12" font-weight="700" fill="#0F172A">Cross-Encoder</text>
+              <text x="757" y="202" font-family="Martian Mono, monospace" font-size="9" fill="#475569">ms-marco-MiniLM</text>
+              <text x="757" y="218" font-family="Martian Mono, monospace" font-size="9" fill="#475569">ONNX + RRF prior</text>
+              <rect x="757" y="236" width="144" height="24" fill="#CCFBF1" stroke="#0F172A" stroke-width="1" />
+              <text x="829" y="252" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9" font-weight="700" fill="#0F766E">Top-15 → Top-5</text>
+              <text x="757" y="286" font-family="Martian Mono, monospace" font-size="9.2" fill="#0F172A">Up to 3 chunks/doc</text>
+            </g>
+
+            <!-- Arrow 4 -> 5 -->
+            <path id="flow-4-5" class="svg-flow-path" d="M 912 218 L 944 218" fill="none" stroke="#0F172A" stroke-width="2.5" marker-end="url(#arr-ink)" />
+
+            <!-- NODE 5: Cited Generation & Check -->
+            <g id="node-gen">
+              <rect id="box-gen" class="svg-node-box" x="948" y="74" width="152" height="288" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.5" />
+              <rect x="948" y="74" width="152" height="28" fill="#059669" />
+              <text x="958" y="92" font-family="Martian Mono, monospace" font-size="10" font-weight="700" fill="#FFFFFF">05 · CITE + CHECK</text>
+              <text x="958" y="122" font-family="Schibsted Grotesk, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Claude Haiku 4.5</text>
+              <text x="958" y="142" font-family="Martian Mono, monospace" font-size="9" fill="#475569">Inline [dsid_...]</text>
+              <text x="958" y="158" font-family="Martian Mono, monospace" font-size="9" fill="#475569">strict grounding</text>
+
+              <line x1="958" y1="180" x2="1090" y2="180" stroke="#CBD5E1" stroke-width="1.5" />
+
+              <text x="958" y="204" font-family="Schibsted Grotesk, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Citation Verifier</text>
+              <text x="958" y="224" font-family="Martian Mono, monospace" font-size="9" fill="#475569">• Tag in top-5?</text>
+              <text x="958" y="242" font-family="Martian Mono, monospace" font-size="9" fill="#475569">• Sentence cover</text>
+              <text x="958" y="260" font-family="Martian Mono, monospace" font-size="9" fill="#475569">• Claim overlap</text>
+
+              <rect x="958" y="282" width="132" height="62" fill="#D1FAE5" stroke="#0F172A" stroke-width="1.5" />
+              <text x="1024" y="303" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#059669">100% VALID IDs</text>
+              <text x="1024" y="321" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9" fill="#0F172A">Faith: 97.5%</text>
+              <text x="1024" y="336" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9" fill="#0F172A">Fact: 76.2%</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="sim-caption-bar">
+          <span class="sim-step-badge" id="sim-badge">STEP 1 / 5</span>
+          <span class="sim-caption-text" id="sim-caption" aria-live="polite">Source-aware chunking parses each tool natively and stamps headers onto every chunk.</span>
+          <div class="sim-dots" id="sim-dots" aria-label="Pipeline step indicators"></div>
+        </div>
+
+        <div class="walkthrough-panel">
+          <div class="card walkthrough-copy">
+            <span class="tag tag-accent" id="wt-kicker">STAGE 1 · src/enterprise_search/ingestion.py</span>
+            <h3 id="wt-title">Keep every tool's native structure intact</h3>
+            <p id="wt-desc"></p>
+            <ul class="walkthrough-list" id="wt-bullets"></ul>
+          </div>
+          <pre class="code-panel" id="wt-code"></pre>
+        </div>
+      </div>
+
+      <!-- TAB 2: EXCALIDRAW ARCHITECTURE DIAGRAM -->
+      <div id="panel-excal" role="tabpanel" aria-labelledby="tab-excal" style="display:none;">
+        <div class="arch-viewport scroll-tall">
+          <img id="excal-img" class="arch-img" src="./architecture.svg" alt="Excalidraw system architecture diagram for Enterprise Search with RAG" />
+        </div>
+      </div>
+    </section>
+
+    <!-- §03 LIVE ENTERPRISE SEARCH WORKBENCH -->
+    <section class="section" id="workbench">
+      <div class="section-kicker">§03 · Live Interactive Workbench</div>
+      <h2>Search the Live Enterprise Index</h2>
+      <p class="section-intro">
+        Ask your own question or click a preset below to query live AWS Bedrock Titan V2 and Claude Haiku 4.5. To keep web responses fast without a GPU, the live API pairs hybrid RRF with a pairwise lexical-metadata rescorer (the §04 benchmark uses the ONNX MiniLM cross-encoder).
+      </p>
+
+      <div class="wb-shell">
+        <form id="search-form" class="wb-form-row">
+          <input
+            type="text"
+            id="search-input"
+            class="search-input"
+            placeholder="Ask across Slack, Email, Jira, Confluence, and Drive..."
+            value="In the internal shiproom runner notes, what is the target time-to-recover threshold for a verified rollback in staging?"
+            aria-label="Enterprise search query"
+          />
+          <button type="submit" class="btn btn-accent" id="search-submit-btn">Run Live Search</button>
+        </form>
+
+        <div class="wb-toolbar">
+          <div class="source-filter-group" role="group" aria-label="Filter enterprise sources">
+            <span class="mono" style="font-size:0.66rem;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-right:0.2rem;">Sources:</span>
+            <button type="button" class="src-toggle active" data-source="slack" aria-pressed="true">Slack</button>
+            <button type="button" class="src-toggle active" data-source="email" aria-pressed="true">Email</button>
+            <button type="button" class="src-toggle active" data-source="jira" aria-pressed="true">Jira</button>
+            <button type="button" class="src-toggle active" data-source="confluence" aria-pressed="true">Confluence</button>
+            <button type="button" class="src-toggle active" data-source="drive" aria-pressed="true">Drive</button>
+          </div>
+
+          <div class="mode-toggle-group" role="group" aria-label="Select retrieval mode">
+            <span class="mono" style="font-size:0.66rem;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-right:0.2rem;">Mode:</span>
+            <button type="button" class="tab-btn active" data-mode="hybrid_rerank" id="mode-prod-btn" aria-pressed="true">Hybrid + Lexical Rescore (Live)</button>
+            <button type="button" class="tab-btn" data-mode="baseline_vector" id="mode-base-btn" aria-pressed="false">Baseline Vector-Only</button>
+            <button type="button" class="tab-btn" data-mode="hybrid_rrf" id="mode-rrf-btn" aria-pressed="false">Hybrid RRF</button>
+          </div>
+        </div>
+
+        <div class="preset-strip" id="preset-strip">
+          <span class="mono" style="font-size:0.65rem;font-weight:700;text-transform:uppercase;color:var(--ink-muted);">Try real queries:</span>
+        </div>
+
+        <div id="wb-status" class="mono" aria-live="polite" style="font-size:0.74rem;color:var(--ink-muted);margin-bottom:0.8rem;">
+          Ready. Click <strong>Run Live Search</strong> or pick any preset to query live AWS Bedrock Titan V2 + Claude Haiku 4.5.
+        </div>
+
+        <div class="wb-results-grid" id="wb-results" style="display:none;">
+          <div class="answer-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <span class="tag tag-accent" id="res-mode-badge">HYBRID + RESCORE</span>
+              <span class="tag tag-pass" id="res-cite-badge">CITATIONS VERIFIED</span>
+            </div>
+            <div class="answer-body" id="res-answer"></div>
+            <div class="timing-strip" id="res-timings"></div>
+            <div class="footnote" id="res-verify-note" style="margin-top:0.8rem;"></div>
+          </div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
+              <span class="mono" style="font-size:0.7rem;font-weight:700;text-transform:uppercase;color:var(--ink-muted);">Top-5 Retrieved Passages (Click to Inspect Full Doc)</span>
+            </div>
+            <div class="source-cards" id="res-sources"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- §04 BEFORE VS AFTER BENCHMARK -->
+    <section class="section" id="benchmark">
+      <div class="section-kicker">§04 · Live 60-Question Evaluation</div>
+      <h2>Before vs. After Across Slack, Jira, Confluence, Email &amp; Drive</h2>
+      <p class="section-intro">
+        Every metric below comes from running 60 labeled EnterpriseRAG-Bench questions live against AWS Bedrock Titan Embed V2, ONNX MiniLM reranking, Claude Haiku 4.5 generation, and a Claude Sonnet 4.6 factuality judge.
+      </p>
+
+      <div class="grid-2" style="margin-bottom:1.15rem;">
+        <div class="card">
+          <span class="tag tag-accent" style="margin-bottom:0.5rem;">Retrieval Progression (60 Queries)</span>
+          <h3 style="font-size:1.04rem;font-weight:800;margin-bottom:0.85rem;">Hybrid RRF peaks on retrieval recall &amp; precision</h3>
+          <div id="stage-bars"></div>
+        </div>
+
+        <div class="card">
+          <span class="tag tag-pass" style="margin-bottom:0.5rem;">End-to-End Answer Quality (Sonnet 4.6 Judge)</span>
+          <h3 style="font-size:1.04rem;font-weight:800;margin-bottom:0.85rem;">Full production pipeline raises factuality &amp; faithfulness</h3>
+          <div id="quality-bars"></div>
+        </div>
+      </div>
+
+      <h3 style="font-size:1.05rem;font-weight:800;margin:1.4rem 0 0.65rem;">1. All 5 Retrieval Stages (Recall, Precision, MRR &amp; Latency)</h3>
+      <div class="table-wrap" style="margin-bottom:1.4rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Pipeline Stage</th>
+              <th>Chunker</th>
+              <th>Recall@1</th>
+              <th>Recall@3</th>
+              <th>Recall@5</th>
+              <th>Precision@5</th>
+              <th>MRR@5</th>
+              <th>Retrieval p50 / p95</th>
+              <th>Factuality</th>
+              <th>Faithfulness</th>
+              <th>Cite Grounding</th>
+              <th>E2E p50 / p95</th>
+            </tr>
+          </thead>
+          <tbody id="stages-tbody"></tbody>
+        </table>
+      </div>
+
+      <h3 style="font-size:1.05rem;font-weight:800;margin:1.4rem 0 0.65rem;">2. Chunking Strategy Experiment (Same 60 Queries, Live Titan V2 Embeddings)</h3>
+      <div class="table-wrap" style="margin-bottom:1.4rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Chunking Strategy</th>
+              <th>Total Chunks</th>
+              <th>Avg Chars</th>
+              <th>Vector R@5</th>
+              <th>Vector MRR@5</th>
+              <th>Hybrid RRF R@5</th>
+              <th>Hybrid RRF MRR@5</th>
+              <th>Hybrid+Rerank MRR@5</th>
+            </tr>
+          </thead>
+          <tbody id="chunking-tbody"></tbody>
+        </table>
+      </div>
+
+      <h3 style="font-size:1.05rem;font-weight:800;margin:1.4rem 0 0.65rem;">3. Source-by-Source Breakdown (Baseline vs. Production)</h3>
+      <div class="table-wrap" style="margin-bottom:1.5rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Enterprise Source</th>
+              <th>Queries</th>
+              <th>Recall@1 (Base → Prod)</th>
+              <th>Recall@5 (Base → Prod)</th>
+              <th>Factuality (Base → Prod)</th>
+              <th>Faithfulness (Base → Prod)</th>
+              <th>Citation Grounding</th>
+              <th>E2E p95 Latency</th>
+            </tr>
+          </thead>
+          <tbody id="source-tbody"></tbody>
+        </table>
+      </div>
+
+      <h3 style="font-size:1.05rem;font-weight:800;margin:1.4rem 0 0.55rem;">4. Inspect All 60 Evaluated Questions</h3>
+      <div class="filter-row" id="q-filter-row">
+        <span class="mono" style="font-size:0.68rem;font-weight:700;text-transform:uppercase;color:var(--ink-muted);">Filter:</span>
+        <button type="button" class="tab-btn active" data-qfilter="all" aria-pressed="true">All (60)</button>
+        <button type="button" class="tab-btn" data-qfilter="slack" aria-pressed="false">Slack (10)</button>
+        <button type="button" class="tab-btn" data-qfilter="email" aria-pressed="false">Email (10)</button>
+        <button type="button" class="tab-btn" data-qfilter="jira" aria-pressed="false">Jira (10)</button>
+        <button type="button" class="tab-btn" data-qfilter="confluence" aria-pressed="false">Confluence (10)</button>
+        <button type="button" class="tab-btn" data-qfilter="drive" aria-pressed="false">Drive (10)</button>
+        <button type="button" class="tab-btn" data-qfilter="multi_source" aria-pressed="false">Multi-Source (10)</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Source</th>
+              <th>Category</th>
+              <th>Question</th>
+              <th>Base Fact</th>
+              <th>Prod Fact</th>
+              <th>Cite %</th>
+              <th>Try Live</th>
+            </tr>
+          </thead>
+          <tbody id="questions-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- §05 TRADE-OFFS & WHAT BREAKS -->
+    <section class="section" id="tradeoffs">
+      <div class="section-kicker">§05 · Engineering Trade-Offs</div>
+      <h2>Trade-Offs &amp; What Breaks</h2>
+      <p class="section-intro">
+        Real search benchmarks never move every metric in one direction. Here are the three concrete trade-offs surfaced by the 60-question run.
+      </p>
+
+      <div class="grid-3">
+        <div class="problem-card" style="border-top-color:var(--amber);">
+          <div>
+            <span class="tag tag-amber">Chunk Density vs. Doc Recall</span>
+            <h3>Reranking Trades Doc Recall for Answer Completeness</h3>
+            <p>
+              The full production pipeline raised end-to-end factuality from 71.4% to 76.2%, but doc-level Recall@5 is lower than Hybrid RRF (91.7% vs. 98.3%) and even trails BM25-only (97.9% in 4.4 ms) and the naive baseline (95.0%).
+            </p>
+            <p style="margin-top:0.45rem;">
+              Packing up to 3 chunks per doc helps long emails and Jira tickets, but drops Recall@5 from 100% to 90% on Slack, Email, and Confluence (where factuality dips -4.2 pp, and semantic queries dip 68.1% → 58.6%).
+            </p>
+          </div>
+          <div class="problem-stat">Likely fix (untested): expand generation window to top-8 chunks</div>
+        </div>
+
+        <div class="problem-card" style="border-top-color:var(--violet);">
+          <div>
+            <span class="tag tag-violet">CPU Rerank Latency</span>
+            <h3>ONNX MiniLM Adds ~0.9s at p50 (~1.9s at p95)</h3>
+            <p>
+              Scoring top-15 passages with <code>ms-marco-MiniLM-L-6-v2</code> on CPU moves retrieval p50 from 336 ms to 1,252 ms (p95 from 362 ms to 2,309 ms). Cited generation adds roughly another second at p50.
+            </p>
+            <p style="margin-top:0.45rem;">
+              Our live web API skips CPU ONNX by using a pairwise lexical-metadata rescorer on top of pre-embedded Titan V2 vectors.
+            </p>
+          </div>
+          <div class="problem-stat">Fix at scale: GPU cross-encoder or Bedrock Rerank API</div>
+        </div>
+
+        <div class="problem-card" style="border-top-color:var(--slate);">
+          <div>
+            <span class="tag tag-slate">Corpus Scale &amp; ACLs</span>
+            <h3>Production Indexing Beyond 260 Docs</h3>
+            <p>
+              This benchmark indexes a 260-document subset of EnterpriseRAG-Bench so embeddings and traces stay reproducible. At 500,000+ company documents, in-memory scans must move to Qdrant HNSW + inverted sparse indexes.
+            </p>
+            <p style="margin-top:0.45rem;">
+              Real deployments also require document-level permission filters (Slack private channels, Drive ACLs) enforced before retrieval.
+            </p>
+          </div>
+          <div class="problem-stat">Qdrant Docker Compose schema included in repo</div>
+        </div>
+      </div>
+
+      <div class="footnote">
+        <strong>Dataset Attribution:</strong> All 260 documents and 60 labeled questions come from <code>onyx-dot-app/EnterpriseRAG-Bench</code> (Redwood Inference).
+        Models used in live evaluation: <code>amazon.titan-embed-text-v2:0</code> (512-dim), <code>Xenova/ms-marco-MiniLM-L-6-v2</code> (ONNX), <code>us.anthropic.claude-haiku-4-5-20251001-v1:0</code> (generator), and <code>us.anthropic.claude-sonnet-4-6</code> (factuality &amp; faithfulness judge).
+      </div>
+    </section>
+  </main>
+
+  <!-- Document Inspector Modal -->
+  <div class="doc-modal-backdrop" id="doc-modal-backdrop">
+    <div class="doc-modal" role="dialog" aria-modal="true" aria-labelledby="doc-modal-title">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+        <div>
+          <span class="tag tag-accent" id="doc-modal-source">SOURCE</span>
+          <span class="mono" style="font-size:0.72rem;color:var(--ink-muted);margin-left:0.4rem;" id="doc-modal-id"></span>
+        </div>
+        <button type="button" class="btn btn-secondary" id="doc-modal-close">Close</button>
+      </div>
+      <h3 id="doc-modal-title" style="font-size:1.1rem;font-weight:800;margin-bottom:0.65rem;"></h3>
+      <div id="doc-modal-meta" class="footnote" style="margin-top:0;margin-bottom:0.8rem;"></div>
+      <pre class="code-panel" id="doc-modal-content" style="white-space:pre-wrap;max-height:50vh;"></pre>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

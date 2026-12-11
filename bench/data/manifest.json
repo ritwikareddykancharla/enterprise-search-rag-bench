@@ -1,0 +1,35 @@
+{
+  "dataset": "onyx-dot-app/EnterpriseRAG-Bench",
+  "dataset_url": "https://github.com/onyx-dot-app/EnterpriseRAG-Bench",
+  "huggingface_url": "https://huggingface.co/datasets/onyx-dot-app/EnterpriseRAG-Bench",
+  "company_simulated": "Redwood Inference",
+  "total_documents": 260,
+  "ground_truth_documents": 77,
+  "distractor_documents": 183,
+  "documents_by_source": {
+    "confluence": 52,
+    "slack": 52,
+    "jira": 52,
+    "drive": 52,
+    "email": 52
+  },
+  "total_questions": 60,
+  "questions_by_primary_source": {
+    "slack": 10,
+    "email": 10,
+    "jira": 10,
+    "confluence": 10,
+    "drive": 10,
+    "multi_source": 10
+  },
+  "questions_by_type": {
+    "basic": 13,
+    "semantic": 12,
+    "constrained": 9,
+    "intra_document_reasoning": 8,
+    "miscellaneous": 7,
+    "conflicting_info": 5,
+    "completeness": 1,
+    "project_related": 5
+  }
+}
