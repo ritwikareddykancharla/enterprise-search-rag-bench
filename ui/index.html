@@ -44,7 +44,7 @@
         <span class="eyebrow">EnterpriseRAG-Bench · Slack · Email · Jira · Confluence · Drive</span>
         <span class="runtime-pill" id="runtime-pill">
           <span class="pulse-dot"></span>
-          <span>Live AWS Bedrock · 260 Docs · 60 Labeled Questions</span>
+          <span>Local Hybrid Search + Recorded Bedrock Evals · 260 Docs · 60 Questions</span>
         </span>
       </div>
 
@@ -369,10 +369,10 @@
 
     <!-- §03 LIVE ENTERPRISE SEARCH WORKBENCH -->
     <section class="section" id="workbench">
-      <div class="section-kicker">§03 · Live Interactive Workbench</div>
-      <h2>Search the Live Enterprise Index</h2>
+      <div class="section-kicker">§03 · Interactive Search Workbench</div>
+      <h2>Search the 260-Document Enterprise Index</h2>
       <p class="section-intro">
-        Ask your own question or click a preset below to query live AWS Bedrock Titan V2 and Claude Haiku 4.5. To keep web responses fast without a GPU, the live API pairs hybrid RRF with a pairwise lexical-metadata rescorer (the §04 benchmark uses the ONNX MiniLM cross-encoder).
+        Ask any question or click a preset below to query the 5-source EnterpriseRAG-Bench index using local BM25 + hybrid retrieval, pairwise lexical-metadata rescoring, and cited extractive synthesis (zero cloud LLM calls on the public demo; §04 reports the full recorded AWS Bedrock Titan V2 + Haiku 4.5 + Sonnet 4.6 benchmark).
       </p>
 
       <div class="wb-shell">
@@ -385,7 +385,7 @@
             value="In the internal shiproom runner notes, what is the target time-to-recover threshold for a verified rollback in staging?"
             aria-label="Enterprise search query"
           />
-          <button type="submit" class="btn btn-accent" id="search-submit-btn">Run Live Search</button>
+          <button type="submit" class="btn btn-accent" id="search-submit-btn">Search Index</button>
         </form>
 
         <div class="wb-toolbar">
@@ -411,7 +411,7 @@
         </div>
 
         <div id="wb-status" class="mono" aria-live="polite" style="font-size:0.74rem;color:var(--ink-muted);margin-bottom:0.8rem;">
-          Ready. Click <strong>Run Live Search</strong> or pick any preset to query live AWS Bedrock Titan V2 + Claude Haiku 4.5.
+          Ready. Click <strong>Search Index</strong> or pick any preset to search all 260 Slack, Email, Jira, Confluence, and Drive documents locally.
         </div>
 
         <div class="wb-results-grid" id="wb-results" style="display:none;">

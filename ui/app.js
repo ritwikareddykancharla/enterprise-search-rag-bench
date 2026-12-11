@@ -523,7 +523,7 @@ blended = 0.45 * prob + 0.35 * rank_blend_norm + 0.20 * rrf_norm`,
     const btn = $("search-submit-btn");
     btn.disabled = true;
     btn.textContent = "Searching...";
-    $("wb-status").textContent = `Querying live AWS Bedrock (${activeMode}) across ${selectedSources.join(", ")}...`;
+    $("wb-status").textContent = `Searching 260-doc local index (${activeMode}) across ${selectedSources.join(", ")}...`;
 
     try {
       const resp = await fetch("/api/search", {
@@ -550,14 +550,14 @@ blended = 0.45 * prob + 0.35 * rank_blend_norm + 0.20 * rrf_norm`,
       }
       if (activeController !== controller) return;
       renderSearchResponse(payload);
-      $("wb-status").textContent = `Live AWS Bedrock response completed in ${Number(payload.timings?.total_ms || 0).toFixed(0)} ms (${payload.model_id || "Bedrock"}).`;
+      $("wb-status").textContent = `Local hybrid search completed in ${Number(payload.timings?.total_ms || 0).toFixed(0)} ms (${payload.model_id || "local-extractive"}).`;
     } catch (err) {
       if (err.name === "AbortError") return;
       $("wb-status").textContent = `Live API error: ${err.message}. Try again in a moment.`;
     } finally {
       if (activeController === controller) {
         btn.disabled = false;
-        btn.textContent = "Run Live Search";
+        btn.textContent = "Search Index";
         activeController = null;
       }
     }
@@ -803,7 +803,7 @@ blended = 0.45 * prob + 0.35 * rank_blend_norm + 0.20 * rrf_norm`,
       .then((h) => {
         if (h && h.status === "ok") {
           $("runtime-pill").innerHTML =
-            `<span class="pulse-dot"></span><span>Live AWS Bedrock · ${esc(h.documents_loaded)} Docs · ${esc(Number(h.indexed_chunks || 0).toLocaleString())} Chunks · ${esc(h.reranker_model || "rescorer")}</span>`;
+            `<span class="pulse-dot"></span><span>Local Hybrid Search · ${esc(h.documents_loaded)} Docs · ${esc(Number(h.indexed_chunks || 0).toLocaleString())} Chunks · Recorded Bedrock Evals</span>`;
         }
       })
       .catch(() => {});

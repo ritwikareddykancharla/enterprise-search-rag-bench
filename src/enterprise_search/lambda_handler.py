@@ -1,11 +1,9 @@
 """AWS Lambda Function URL entrypoint for CloudFront `/api/*`.
 
-Serves live multi-source enterprise search on the pre-embedded EnterpriseRAG-Bench
-index using AWS Bedrock Titan Embed Text V2 + Okapi BM25 + RRF (k=60) + pairwise
-lexical-metadata rescoring + citation-enforced Bedrock Claude Haiku 4.5.
-
-Protected automatically by the attached `portfolio-bedrock-rate-limiter:2` Lambda Layer
-(`PYTHONPATH=/var/task:/opt/python`, `PORTFOLIO_RATE_LIMIT_ENABLED=1`).
+Serves multi-source enterprise search on the EnterpriseRAG-Bench corpus using local Okapi BM25
++ pairwise lexical-metadata rescoring + cited extractive synthesis (with recorded AWS Bedrock
+benchmark answers for the 60 benchmarked questions). Live AWS Bedrock calls are intentionally
+disabled on the public deployment to prevent unauthenticated credit usage.
 """
 
 from __future__ import annotations
@@ -18,8 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from enterprise_search.baseline import NaiveBaselineSearch
-from enterprise_search.embeddings import TITAN_EMBED_MODEL_ID, DeterministicHashEmbedder, TitanEmbedder
-from enterprise_search.generator import CLAUDE_HAIKU_MODEL_ID, BedrockGenerator, ExtractiveTestGenerator
+from enterprise_search.embeddings import DeterministicHashEmbedder
+from enterprise_search.generator import ExtractiveTestGenerator
 from enterprise_search.index import HybridIndex
 from enterprise_search.ingestion import chunk_corpus, load_corpus, load_questions
 from enterprise_search.models import ALL_SOURCES, SearchRequest
@@ -33,29 +31,28 @@ REPO_ROOT = Path(os.environ.get("LAMBDA_TASK_ROOT") or Path(__file__).resolve().
 DATA_DIR = REPO_ROOT / "bench" / "data"
 RESULTS_PATH = REPO_ROOT / "bench" / "results" / "results.json"
 
-_OFFLINE = os.getenv("OFFLINE_TEST_MODE", "0") == "1"
-_EMBEDDER = DeterministicHashEmbedder(dimensions=512) if _OFFLINE else TitanEmbedder()
-_GENERATOR = ExtractiveTestGenerator() if _OFFLINE else BedrockGenerator()
+# Zero live AWS Bedrock calls in public Lambda deployment (no paywall credit leak).
+_EMBEDDER = DeterministicHashEmbedder(dimensions=512)
+_GENERATOR = ExtractiveTestGenerator()
 _RERANKER = build_default_reranker(prefer_onnx=False)
 
 _DOCS = load_corpus(DATA_DIR / "corpus.jsonl")
 _DOCS_BY_ID = {d.doc_id: d.model_dump() for d in _DOCS}
 _QUESTIONS = load_questions(DATA_DIR / "questions_60.jsonl")
 
-_PROD_BUNDLE = DATA_DIR / "prod_index_bundle.json"
-_BASE_BUNDLE = DATA_DIR / "baseline_index_bundle.json"
+_p_chunks = chunk_corpus(_DOCS, strategy="source-aware-metadata")
+_PROD_INDEX = HybridIndex(
+    _p_chunks,
+    _EMBEDDER.embed_batch([c.text for c in _p_chunks]),
+    strategy="source-aware-metadata",
+)
 
-if not _OFFLINE and _PROD_BUNDLE.exists():
-    _PROD_INDEX = HybridIndex.load_bundle(_PROD_BUNDLE)
-else:
-    _p_chunks = chunk_corpus(_DOCS, strategy="source-aware-metadata")
-    _PROD_INDEX = HybridIndex(_p_chunks, _EMBEDDER.embed_batch([c.text for c in _p_chunks]), strategy="source-aware-metadata")
-
-if not _OFFLINE and _BASE_BUNDLE.exists():
-    _BASE_INDEX = HybridIndex.load_bundle(_BASE_BUNDLE)
-else:
-    _b_chunks = chunk_corpus(_DOCS, strategy="fixed-512")
-    _BASE_INDEX = HybridIndex(_b_chunks, _EMBEDDER.embed_batch([c.text for c in _b_chunks]), strategy="fixed-512")
+_b_chunks = chunk_corpus(_DOCS, strategy="fixed-512")
+_BASE_INDEX = HybridIndex(
+    _b_chunks,
+    _EMBEDDER.embed_batch([c.text for c in _b_chunks]),
+    strategy="fixed-512",
+)
 
 _PIPELINE = EnterpriseSearchPipeline(
     index=_PROD_INDEX,
@@ -120,10 +117,10 @@ def handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any]:
                 "version": "1.0.0",
                 "runtime": "aws_lambda_function_url",
                 "aws_region": os.getenv("AWS_REGION", "us-west-2"),
-                "llm_model_id": CLAUDE_HAIKU_MODEL_ID,
-                "embedding_model_id": TITAN_EMBED_MODEL_ID,
+                "llm_model_id": "local-extractive-cited",
+                "embedding_model_id": "local-bm25-hash-512",
                 "reranker_model": _RERANKER.model_name,
-                "rate_limiter_enabled": os.getenv("PORTFOLIO_RATE_LIMIT_ENABLED", "0") == "1",
+                "live_bedrock_enabled": False,
                 "indexed_chunks": len(_PROD_INDEX.chunks),
                 "baseline_chunks": len(_BASE_INDEX.chunks),
                 "documents_loaded": len(_DOCS_BY_ID),

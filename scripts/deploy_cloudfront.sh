@@ -29,9 +29,10 @@ if ! aws iam get-role --role-name "$ROLE_NAME" >/dev/null 2>&1; then
   sleep 10
 fi
 
-aws iam put-role-policy --role-name "$ROLE_NAME" --policy-name BedrockInvoke --policy-document '{
+aws iam delete-role-policy --role-name "$ROLE_NAME" --policy-name BedrockInvoke >/dev/null 2>&1 || true
+aws iam put-role-policy --role-name "$ROLE_NAME" --policy-name DenyAllBedrockAndPolly --policy-document '{
   "Version":"2012-10-17",
-  "Statement":[{"Effect":"Allow","Action":["bedrock:InvokeModel","bedrock:Converse"],"Resource":"*"}]
+  "Statement":[{"Sid":"ExplicitDenyAllBedrockAndPollyNoPaywallLeak","Effect":"Deny","Action":["bedrock:*","bedrock-runtime:*","bedrock-agent:*","bedrock-agent-runtime:*","polly:*"],"Resource":"*"}]
 }'
 aws iam put-role-policy --role-name "$ROLE_NAME" --policy-name PortfolioBedrockRateLimitAccess --policy-document "{
   \"Version\":\"2012-10-17\",
